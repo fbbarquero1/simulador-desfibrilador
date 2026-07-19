@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de desfibrilador cardíaco externo — FI-203 Física III</title>
+<style>
+:root{
+  --chassis:#E4E1DA;
+  --chassis-deep:#D3CFC6;
+  --screen:#1B2226;
+  --screen-line:#2E3A40;
+  --amber:#E8A33D;
+  --amber-dim:#8A6425;
+  --teal:#15807E;
+  --teal-bright:#2AB5B0;
+  --red:#BE3A2F;
+  --ink:#1E2427;
+  --ink-soft:#5A6469;
+  --rule:#B6B1A6;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--chassis);
+  color:var(--ink);
+  font-family:var(--sans);
+  padding:20px;
+  line-height:1.5;
+}
+.wrap{max-width:1180px;margin:0 auto}
+
+header{
+  border-bottom:2px solid var(--ink);
+  padding-bottom:14px;margin-bottom:22px;
+  display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;
+}
+h1{
+  font-size:clamp(18px,2.4vw,26px);font-weight:700;letter-spacing:-.02em;
+}
+.sub{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--ink-soft);margin-top:4px}
+
+.grid{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+
+.panel{
+  background:var(--chassis-deep);
+  border:1px solid var(--rule);
+  padding:16px;
+}
+.panel h2{
+  font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.16em;
+  color:var(--ink-soft);font-weight:600;margin-bottom:14px;
+  border-bottom:1px solid var(--rule);padding-bottom:6px;
+}
+
+/* --- controles --- */
+.ctrl{margin-bottom:18px}
+.ctrl label{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;margin-bottom:6px}
+.ctrl .val{font-family:var(--mono);font-weight:700;font-size:15px}
+input[type=range]{width:100%;accent-color:var(--teal);cursor:pointer}
+.hint{font-family:var(--mono);font-size:10px;color:var(--ink-soft);margin-top:3px}
+
+select{
+  width:100%;padding:7px;font-family:var(--sans);font-size:13px;
+  border:1px solid var(--rule);background:#fff;color:var(--ink);cursor:pointer;
+}
+
+/* --- lecturas teóricas --- */
+.readout{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px dotted var(--rule)}
+.readout:last-child{border-bottom:none}
+.readout .k{font-size:12px;color:var(--ink-soft)}
+.readout .v{font-family:var(--mono);font-size:15px;font-weight:700}
+
+/* --- pantalla --- */
+.screen-box{background:var(--screen);border:1px solid var(--ink);padding:14px}
+.charge-row{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.charge-label{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:#7C8A91;text-transform:uppercase;white-space:nowrap}
+.charge-track{flex:1;height:16px;background:#101619;border:1px solid var(--screen-line);display:flex;gap:2px;padding:2px}
+.seg{flex:1;background:#182025;transition:background .08s linear}
+.seg.on{background:var(--amber)}
+.status{
+  font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.12em;
+  padding:4px 10px;border:1px solid var(--screen-line);color:#7C8A91;white-space:nowrap;
+}
+.status.ready{color:var(--screen);background:var(--amber);border-color:var(--amber)}
+.status.live{color:#fff;background:var(--red);border-color:var(--red)}
+canvas{width:100%;height:auto;display:block;background:var(--screen)}
+
+.legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-family:var(--mono);font-size:10px;color:#7C8A91}
+.legend i{display:inline-block;width:16px;height:2px;vertical-align:middle;margin-right:5px}
+
+/* --- botones --- */
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+button{
+  font-family:var(--sans);font-size:13px;font-weight:600;
+  padding:10px 18px;border:1px solid var(--ink);background:var(--chassis);
+  color:var(--ink);cursor:pointer;transition:background .12s;
+}
+button:hover:not(:disabled){background:#fff}
+button:disabled{opacity:.35;cursor:not-allowed}
+button.primary{background:var(--amber);border-color:var(--amber-dim)}
+button.primary:hover:not(:disabled){background:#F2B455}
+button.danger{background:var(--red);border-color:var(--red);color:#fff}
+button.danger:hover:not(:disabled){background:#D14538}
+button:focus-visible{outline:3px solid var(--teal-bright);outline-offset:2px}
+
+/* --- resultados --- */
+.results{margin-top:22px}
+.results h2{
+  font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.16em;
+  color:var(--ink-soft);font-weight:600;margin-bottom:12px;
+  border-bottom:1px solid var(--rule);padding-bottom:6px;
+}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:7px 9px;text-align:right;border-bottom:1px solid var(--rule)}
+th{
+  font-family:var(--mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.08em;
+  color:var(--ink-soft);font-weight:600;border-bottom:1.5px solid var(--ink);vertical-align:bottom;
+}
+th:first-child,td:first-child{text-align:left}
+td{font-family:var(--mono)}
+tbody tr:hover{background:rgba(21,128,126,.07)}
+tfoot td{font-weight:700;border-top:1.5px solid var(--ink);border-bottom:none;background:rgba(21,128,126,.07)}
+.empty{padding:26px;text-align:center;color:var(--ink-soft);font-size:13px;border:1px dashed var(--rule)}
+
+.note{
+  margin-top:22px;padding:14px 16px;border-left:3px solid var(--teal);
+  background:rgba(21,128,126,.08);font-size:12.5px;color:var(--ink);
+}
+.note b{display:block;font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.12em;margin-bottom:6px;color:var(--teal)}
+.note code{font-family:var(--mono);font-size:11.5px;background:rgba(0,0,0,.06);padding:1px 4px}
+
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <h1>Simulador de desfibrilador cardíaco externo</h1>
+    <div class="sub">FI-203 Física III · Descarga de condensador en circuito RC</div>
+  </div>
+  <div class="sub">Universidad Fidélitas</div>
+</header>
+
+<div class="grid">
+
+  <!-- ============ PANEL DE PARÁMETROS ============ -->
+  <div>
+    <div class="panel">
+      <h2>Parámetros del equipo</h2>
+
+      <div class="ctrl">
+        <label for="preset">Configuración</label>
+        <select id="preset">
+          <option value="c">Personalizada</option>
+          <option value="0">Adulto · energía baja</option>
+          <option value="1">Adulto · energía alta</option>
+          <option value="2">Impedancia torácica elevada</option>
+          <option value="3">Condensador de alta capacidad</option>
+        </select>
+      </div>
+
+      <div class="ctrl">
+        <label for="cap">Capacitancia <span class="val"><span id="capV">32</span> µF</span></label>
+        <input type="range" id="cap" min="32" max="200" step="1" value="32">
+        <div class="hint">Rango típico 32 – 200 µF</div>
+      </div>
+
+      <div class="ctrl">
+        <label for="volt">Voltaje de carga <span class="val"><span id="voltV">5000</span> V</span></label>
+        <input type="range" id="volt" min="1000" max="6000" step="100" value="5000">
+        <div class="hint">Rango típico 1000 – 6000 V</div>
+      </div>
+
+      <div class="ctrl">
+        <label for="res">Impedancia transtorácica <span class="val"><span id="resV">50</span> Ω</span></label>
+        <input type="range" id="res" min="25" max="150" step="1" value="50">
+        <div class="hint">Rango típico 50 – 100 Ω</div>
+      </div>
+
+      <div class="ctrl">
+        <label for="dur">Duración del pulso <span class="val"><span id="durV">10</span> ms</span></label>
+        <input type="range" id="dur" min="2" max="30" step="1" value="10">
+        <div class="hint">El pulso se trunca al cortar la descarga</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h2>Valores teóricos</h2>
+      <div class="readout"><span class="k">Carga almacenada <i>Q</i> = <i>CV</i></span><span class="v" id="rQ">—</span></div>
+      <div class="readout"><span class="k">Energía almacenada <i>U</i> = ½<i>CV</i>²</span><span class="v" id="rU">—</span></div>
+      <div class="readout"><span class="k">Constante de tiempo <i>τ</i> = <i>RC</i></span><span class="v" id="rT">—</span></div>
+      <div class="readout"><span class="k">Corriente inicial <i>I</i>₀ = <i>V</i>₀/<i>R</i></span><span class="v" id="rI">—</span></div>
+      <div class="readout"><span class="k">Pulso / <i>τ</i></span><span class="v" id="rN">—</span></div>
+    </div>
+  </div>
+
+  <!-- ============ OSCILOSCOPIO ============ -->
+  <div>
+    <div class="screen-box">
+      <div class="charge-row">
+        <span class="charge-label">Carga</span>
+        <div class="charge-track" id="track"></div>
+        <span class="status" id="status">EN ESPERA</span>
+      </div>
+      <canvas id="scope" width="880" height="380"></canvas>
+      <div class="legend">
+        <span><i style="background:var(--amber)"></i>V(t) teórico</span>
+        <span><i style="background:var(--teal-bright)"></i>V(t) muestreado</span>
+        <span><i style="background:var(--red)"></i>I(t) muestreado</span>
+        <span>Muestreo cada 0,1 ms · incertidumbre ±2 %</span>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="btnCharge">Cargar condensador</button>
+      <button class="danger" id="btnFire" disabled>Aplicar descarga</button>
+      <button id="btnSave" disabled>Registrar ensayo</button>
+      <button id="btnCSV" disabled>Descargar datos (CSV)</button>
+      <button id="btnClear">Reiniciar ensayos</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ TABLA DE ENSAYOS ============ -->
+<div class="results">
+  <h2>Datos recolectados por ensayo</h2>
+  <div id="tableBox">
+    <div class="empty">Sin ensayos registrados. Cargue el condensador, aplique la descarga y presione «Registrar ensayo».</div>
+  </div>
+</div>
+
+<div class="note">
+  <b>Cómo se obtienen los valores medidos</b>
+  El simulador muestrea el voltaje del condensador cada 0,1 ms durante el pulso y le aplica una incertidumbre aleatoria de ±2 %, como haría un osciloscopio real. A partir de esas muestras se calcula:
+  <br>· <code>τ medido</code> por regresión lineal de <code>ln V(t)</code> contra <code>t</code>, cuya pendiente es <code>−1/τ</code>.
+  <br>· <code>U entregada</code> por integración numérica de la potencia disipada, <code>∫ V²/R dt</code>, sobre la duración del pulso.
+  <br>El rendimiento de entrega es menor al 100 % porque el pulso se trunca antes de que el condensador se descargue por completo: la energía residual queda retenida en el condensador. Analíticamente, <code>η = 1 − e^(−2T/τ)</code>.
+</div>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var PRESETS = [
+    {c:32,  v:3000, r:50,  d:10},
+    {c:32,  v:5000, r:50,  d:10},
+    {c:32,  v:5000, r:100, d:10},
+    {c:100, v:2500, r:75,  d:12}
+  ];
+
+  var DT = 0.0001;      // 0,1 ms
+  var NOISE = 0.02;     // ±2 %
+
+  var el = function(id){ return document.getElementById(id); };
+  var cap=el("cap"), volt=el("volt"), res=el("res"), dur=el("dur"), preset=el("preset");
+  var scope=el("scope"), ctx=scope.getContext("2d");
+  var status=el("status"), track=el("track");
+  var btnCharge=el("btnCharge"), btnFire=el("btnFire"), btnSave=el("btnSave"),
+      btnCSV=el("btnCSV"), btnClear=el("btnClear");
+
+  var SEGS=28, segs=[];
+  for(var i=0;i<SEGS;i++){ var s=document.createElement("div"); s.className="seg"; track.appendChild(s); segs.push(s); }
+
+  var charged=false, lastRun=null, trials=[], anim=null;
+
+  // ---------- parámetros actuales ----------
+  function P(){
+    return {
+      C: +cap.value*1e-6,
+      V0:+volt.value,
+      R: +res.value,
+      T: +dur.value*1e-3
+    };
+  }
+  function fmt(x,d){ return x.toFixed(d).replace(".",","); }
+
+  // ---------- lecturas teóricas ----------
+  function refresh(){
+    el("capV").textContent=cap.value;
+    el("voltV").textContent=volt.value;
+    el("resV").textContent=res.value;
+    el("durV").textContent=dur.value;
+
+    var p=P();
+    var Q=p.C*p.V0, U=0.5*p.C*p.V0*p.V0, tau=p.R*p.C, I0=p.V0/p.R;
+    el("rQ").textContent=fmt(Q*1000,2)+" mC";
+    el("rU").textContent=fmt(U,1)+" J";
+    el("rT").textContent=fmt(tau*1000,2)+" ms";
+    el("rI").textContent=fmt(I0,1)+" A";
+    el("rN").textContent=fmt(p.T/tau,2)+" τ";
+
+    reset();
+  }
+
+  function reset(){
+    if(anim){ cancelAnimationFrame(anim); anim=null; }
+    charged=false; lastRun=null;
+    btnFire.disabled=true; btnSave.disabled=true;
+    setStatus("EN ESPERA","");
+    fillSegs(0);
+    draw(null,0);
+  }
+
+  function setStatus(txt,cls){ status.textContent=txt; status.className="status"+(cls?" "+cls:""); }
+  function fillSegs(f){
+    var n=Math.round(f*SEGS);
+    for(var i=0;i<SEGS;i++) segs[i].className="seg"+(i<n?" on":"");
+  }
+
+  // ---------- ruido gaussiano ----------
+  function gauss(){
+    var u=0,v=0;
+    while(u===0) u=Math.random();
+    while(v===0) v=Math.random();
+    return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+  }
+
+  // ---------- simulación de la descarga ----------
+  function simulate(){
+    var p=P(), tau=p.R*p.C;
+    var samples=[], t=0;
+    while(t<=p.T+1e-12){
+      var Vt=p.V0*Math.exp(-t/tau);
+      var Vm=Vt*(1+gauss()*NOISE/2);        // muestra con incertidumbre
+      if(Vm<0) Vm=0;
+      samples.push({t:t, Vt:Vt, Vm:Vm, Im:Vm/p.R});
+      t+=DT;
+    }
+
+    // τ medido: regresión lineal de ln(V) vs t  →  pendiente = -1/τ
+    var n=0,st=0,sy=0,stt=0,sty=0;
+    for(var i=0;i<samples.length;i++){
+      if(samples[i].Vm<=0) continue;
+      var y=Math.log(samples[i].Vm), x=samples[i].t;
+      n++; st+=x; sy+=y; stt+=x*x; sty+=x*y;
+    }
+    var slope=(n*sty-st*sy)/(n*stt-st*st);
+    var tauM=-1/slope;
+
+    // U entregada: integración trapezoidal de V²/R
+    var Ud=0;
+    for(var j=0;j<samples.length-1;j++){
+      var p1=samples[j].Vm*samples[j].Vm/p.R;
+      var p2=samples[j+1].Vm*samples[j+1].Vm/p.R;
+      Ud+=(p1+p2)/2*DT;
+    }
+
+    var U=0.5*p.C*p.V0*p.V0;
+    return {
+      p:p, samples:samples, tau:tau, tauM:tauM,
+      U:U, Ud:Ud,
+      eff:Ud/U*100,
+      errT:Math.abs((tau-tauM)/tau)*100,
+      Q:p.C*p.V0, I0:p.V0/p.R,
+      Vfin:samples[samples.length-1].Vm
+    };
+  }
+
+  // ---------- dibujo del osciloscopio ----------
+  function draw(run,prog){
+    var W=scope.width, H=scope.height, L=62, Rm=52, Tp=18, B=38;
+    var pw=W-L-Rm, ph=H-Tp-B;
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle="#1B2226"; ctx.fillRect(0,0,W,H);
+
+    var p=P(), Tms=p.T*1000;
+
+    // rejilla
+    ctx.strokeStyle="#2E3A40"; ctx.lineWidth=1;
+    ctx.font="10px ui-monospace,Menlo,monospace"; ctx.fillStyle="#6E7C83";
+    for(var i=0;i<=10;i++){
+      var x=L+pw*i/10;
+      ctx.beginPath(); ctx.moveTo(x,Tp); ctx.lineTo(x,Tp+ph); ctx.stroke();
+      ctx.textAlign="center";
+      ctx.fillText(fmt(Tms*i/10,1),x,H-20);
+    }
+    for(var k=0;k<=5;k++){
+      var y=Tp+ph*k/5;
+      ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(L+pw,y); ctx.stroke();
+      ctx.textAlign="right";
+      ctx.fillStyle="#6E7C83";
+      ctx.fillText(Math.round(p.V0*(1-k/5)),L-8,y+3);
+      ctx.fillStyle="#8A4A44";
+      ctx.fillText(fmt(p.V0/p.R*(1-k/5),0),L+pw+44,y+3);
+    }
+
+    // rótulos de ejes
+    ctx.textAlign="center"; ctx.fillStyle="#6E7C83";
+    ctx.fillText("tiempo (ms)",L+pw/2,H-5);
+    ctx.save(); ctx.translate(14,Tp+ph/2); ctx.rotate(-Math.PI/2);
+    ctx.fillStyle="#B8912F"; ctx.fillText("voltaje (V)",0,0); ctx.restore();
+    ctx.save(); ctx.translate(W-8,Tp+ph/2); ctx.rotate(-Math.PI/2);
+    ctx.fillStyle="#8A4A44"; ctx.fillText("corriente (A)",0,0); ctx.restore();
+
+    // línea del 37 %
+    var y37=Tp+ph*(1-0.37);
+    ctx.setLineDash([3,4]); ctx.strokeStyle="#4A5A62";
+    ctx.beginPath(); ctx.moveTo(L,y37); ctx.lineTo(L+pw,y37); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.textAlign="left"; ctx.fillStyle="#6E7C83";
+    ctx.fillText("37 % V₀",L+5,y37-5);
+
+    if(!run) return;
+
+    var X=function(t){ return L+pw*(t/p.T); };
+    var YV=function(v){ return Tp+ph*(1-v/p.V0); };
+    var YI=function(a){ return Tp+ph*(1-a/(p.V0/p.R)); };
+    var cut=Math.floor(run.samples.length*prog);
+
+    // curva teórica
+    ctx.strokeStyle="#E8A33D"; ctx.lineWidth=1.5; ctx.setLineDash([5,4]);
+    ctx.beginPath();
+    for(var a=0;a<run.samples.length;a++){
+      var s=run.samples[a];
+      if(a===0) ctx.moveTo(X(s.t),YV(s.Vt)); else ctx.lineTo(X(s.t),YV(s.Vt));
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // corriente muestreada
+    ctx.strokeStyle="#BE3A2F"; ctx.lineWidth=1.5;
+    ctx.beginPath();
+    for(var b=0;b<cut;b++){
+      var s2=run.samples[b];
+      if(b===0) ctx.moveTo(X(s2.t),YI(s2.Im)); else ctx.lineTo(X(s2.t),YI(s2.Im));
+    }
+    ctx.stroke();
+
+    // voltaje muestreado
+    ctx.strokeStyle="#2AB5B0"; ctx.lineWidth=2;
+    ctx.beginPath();
+    for(var c=0;c<cut;c++){
+      var s3=run.samples[c];
+      if(c===0) ctx.moveTo(X(s3.t),YV(s3.Vm)); else ctx.lineTo(X(s3.t),YV(s3.Vm));
+    }
+    ctx.stroke();
+
+    // puntos de muestreo
+    ctx.fillStyle="#2AB5B0";
+    for(var d=0;d<cut;d+=8){
+      var s4=run.samples[d];
+      ctx.beginPath(); ctx.arc(X(s4.t),YV(s4.Vm),2,0,6.284); ctx.fill();
+    }
+  }
+
+  // ---------- acciones ----------
+  btnCharge.addEventListener("click",function(){
+    if(anim) cancelAnimationFrame(anim);
+    setStatus("CARGANDO","");
+    btnCharge.disabled=true; btnFire.disabled=true; btnSave.disabled=true;
+    var t0=null, DURA=1400;
+    (function step(ts){
+      if(t0===null) t0=ts;
+      var f=Math.min((ts-t0)/DURA,1);
+      fillSegs(1-Math.exp(-3.2*f));          // carga exponencial
+      if(f<1){ anim=requestAnimationFrame(step); }
+      else{
+        fillSegs(1); charged=true; anim=null;
+        setStatus("LISTO · DESCARGA ARMADA","ready");
+        btnCharge.disabled=false; btnFire.disabled=false;
+      }
+    })(performance.now());
+  });
+
+  btnFire.addEventListener("click",function(){
+    if(!charged) return;
+    lastRun=simulate();
+    btnFire.disabled=true; btnCharge.disabled=true;
+    setStatus("DESCARGA EN CURSO","live");
+    var t0=null, DURA=900;
+    (function step(ts){
+      if(t0===null) t0=ts;
+      var f=Math.min((ts-t0)/DURA,1);
+      draw(lastRun,f);
+      fillSegs((1-f)*Math.exp(-2.5*f));
+      if(f<1){ anim=requestAnimationFrame(step); }
+      else{
+        anim=null; charged=false; fillSegs(0);
+        setStatus("PULSO COMPLETO","");
+        btnCharge.disabled=false; btnSave.disabled=false;
+      }
+    })(performance.now());
+  });
+
+  btnSave.addEventListener("click",function(){
+    if(!lastRun) return;
+    trials.push(lastRun);
+    btnSave.disabled=true;
+    btnCSV.disabled=false;
+    renderTable();
+  });
+
+  btnClear.addEventListener("click",function(){
+    trials=[]; btnCSV.disabled=true; renderTable(); reset();
+  });
+
+  // ---------- tabla ----------
+  function renderTable(){
+    var box=el("tableBox");
+    if(!trials.length){
+      box.innerHTML='<div class="empty">Sin ensayos registrados. Cargue el condensador, aplique la descarga y presione «Registrar ensayo».</div>';
+      return;
+    }
+    var h='<table><thead><tr>'+
+      '<th>Ensayo</th><th>C (µF)</th><th>V₀ (V)</th><th>R (Ω)</th><th>Pulso (ms)</th>'+
+      '<th>Q (mC)</th><th>I₀ (A)</th>'+
+      '<th>τ teórico (ms)</th><th>τ medido (ms)</th><th>% error τ</th>'+
+      '<th>U almac. (J)</th><th>U entreg. (J)</th><th>η (%)</th>'+
+      '</tr></thead><tbody>';
+
+    var sT=0,sM=0,sE=0,sU=0,sD=0,sN=0;
+    trials.forEach(function(r,i){
+      h+='<tr>'+
+        '<td>'+(i+1<10?"0":"")+(i+1)+'</td>'+
+        '<td>'+Math.round(r.p.C*1e6)+'</td>'+
+        '<td>'+r.p.V0+'</td>'+
+        '<td>'+r.p.R+'</td>'+
+        '<td>'+fmt(r.p.T*1000,0)+'</td>'+
+        '<td>'+fmt(r.Q*1000,2)+'</td>'+
+        '<td>'+fmt(r.I0,1)+'</td>'+
+        '<td>'+fmt(r.tau*1000,3)+'</td>'+
+        '<td>'+fmt(r.tauM*1000,3)+'</td>'+
+        '<td>'+fmt(r.errT,2)+'</td>'+
+        '<td>'+fmt(r.U,2)+'</td>'+
+        '<td>'+fmt(r.Ud,2)+'</td>'+
+        '<td>'+fmt(r.eff,2)+'</td>'+
+        '</tr>';
+      sT+=r.tau*1000; sM+=r.tauM*1000; sE+=r.errT; sU+=r.U; sD+=r.Ud; sN+=r.eff;
+    });
+
+    var n=trials.length;
+    h+='</tbody><tfoot><tr>'+
+      '<td>Promedio</td><td></td><td></td><td></td><td></td><td></td><td></td>'+
+      '<td>'+fmt(sT/n,3)+'</td><td>'+fmt(sM/n,3)+'</td><td>'+fmt(sE/n,2)+'</td>'+
+      '<td>'+fmt(sU/n,2)+'</td><td>'+fmt(sD/n,2)+'</td><td>'+fmt(sN/n,2)+'</td>'+
+      '</tr></tfoot></table>';
+    box.innerHTML=h;
+  }
+
+  // ---------- exportar CSV ----------
+  btnCSV.addEventListener("click",function(){
+    var L=[];
+    L.push("RESUMEN POR ENSAYO");
+    L.push("Ensayo;C (uF);V0 (V);R (ohm);Pulso (ms);Q (mC);I0 (A);tau teorico (ms);tau medido (ms);% error tau;U almacenada (J);U entregada (J);eficiencia (%)");
+    trials.forEach(function(r,i){
+      L.push([i+1,Math.round(r.p.C*1e6),r.p.V0,r.p.R,fmt(r.p.T*1000,0),
+        fmt(r.Q*1000,3),fmt(r.I0,2),fmt(r.tau*1000,4),fmt(r.tauM*1000,4),
+        fmt(r.errT,3),fmt(r.U,3),fmt(r.Ud,3),fmt(r.eff,3)].join(";"));
+    });
+    L.push("");
+    L.push("MUESTRAS DEL PULSO");
+    L.push("Ensayo;t (ms);V teorico (V);V medido (V);I medido (A)");
+    trials.forEach(function(r,i){
+      r.samples.forEach(function(s){
+        L.push([i+1,fmt(s.t*1000,2),fmt(s.Vt,2),fmt(s.Vm,2),fmt(s.Im,3)].join(";"));
+      });
+    });
+    var blob=new Blob(["\uFEFF"+L.join("\n")],{type:"text/csv;charset=utf-8;"});
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="datos-desfibrilador.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  // ---------- presets ----------
+  preset.addEventListener("change",function(){
+    var v=preset.value;
+    if(v==="c") return;
+    var p=PRESETS[+v];
+    cap.value=p.c; volt.value=p.v; res.value=p.r; dur.value=p.d;
+    refresh();
+  });
+
+  [cap,volt,res,dur].forEach(function(inp){
+    inp.addEventListener("input",function(){ preset.value="c"; refresh(); });
+  });
+
+  refresh();
+})();
+</script>
+</body>
+</html>
